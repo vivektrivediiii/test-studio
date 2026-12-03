@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# The Vala's Studio launcher (macOS / Linux / WSL): ./studio start | stop | logs | set-claude | clear-claude
+cd "$(dirname "$0")" || exit 1
+if docker compose version >/dev/null 2>&1; then DC="docker compose"; else DC="docker-compose"; fi
+URL_BASE="http://127.0.0.1:7860"
+newtoken() { openssl rand -hex 16 2>/dev/null || od -An -N16 -tx1 /dev/urandom | tr -d ' \n'; }
+openurl() { command -v open >/dev/null && open "$1" 2>/dev/null && return
+            command -v xdg-open >/dev/null && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] && xdg-open "$1" >/dev/null 2>&1; }
+case "$1" in
+  start)
+    export STUDIO_TOKEN=$(newtoken)
+    [ -f .claude-token ] && export CLAUDE_CODE_OAUTH_TOKEN=$(cat .claude-token)
+    $DC up -d --build || exit 1
+    for i in $(seq 1 30); do curl -s -o /dev/null "$URL_BASE/?t=$STUDIO_TOKEN" && break; sleep 1; done
+    openurl "$URL_BASE/?t=$STUDIO_TOKEN"
+    echo "Studio running → $URL_BASE/?t=$STUDIO_TOKEN"
+    echo "Remote VM? From your laptop: ssh -L 7860:127.0.0.1:7860 <user>@<vm>  then open the link above." ;;
+  stop) $DC down ;;
+  set-claude)
+    echo "1) In another terminal run:  claude setup-token"
+    echo "2) Paste the token it prints here (input hidden), then press Enter:"
+    read -rs tok; echo
+    [ -z "$tok" ] && { echo "No token entered."; exit 1; }
+    umask 177; printf %s "$tok" > .claude-token
+    echo "Saved to .claude-token (private, owner-only). Restarting the Studio…"; exec "$0" start ;;
+  clear-claude) rm -f .claude-token; echo "Removed. Run ./studio start to apply." ;;
+  logs) $DC logs -f ;;
+  *) echo "usage: ./studio start|stop|logs|set-claude|clear-claude" ;;
+esac

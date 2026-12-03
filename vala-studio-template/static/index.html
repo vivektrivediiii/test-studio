@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Vala's Studio</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;600&family=JetBrains+Mono&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.css">
+<link rel="stylesheet" href="/static/style.css">
+<style>
+.view{display:none}.view.on{display:grid}
+.mrow{display:grid;grid-template-columns:2fr 1.1fr 1fr .8fr .9fr 120px;gap:12px;padding:11px 14px;border-bottom:1px solid var(--line);align-items:center;font-size:13px}
+.mrow.h{color:var(--mut);font-size:11px;text-transform:uppercase}.tag{font-size:11px;padding:2px 7px;border-radius:6px;background:var(--panel2);margin-right:4px;color:var(--mut)}
+input,select,textarea{background:var(--panel2);border:1px solid var(--line);color:var(--txt);padding:9px 12px;border-radius:8px;font:inherit}
+.modal{position:fixed;inset:0;background:#000a;display:none;place-items:center;z-index:9}.modal.on{display:grid}
+.modal .card{width:min(560px,92vw);padding:20px;display:flex;flex-direction:column;gap:12px}
+.empty{grid-column:1/3;text-align:center;padding:80px 20px;color:var(--mut)}.empty h2{color:var(--txt);margin-bottom:8px}
+#xterm{flex:1;min-height:0;padding:6px 10px;display:none}#log{display:block}.ok{color:var(--ok)}.w{color:var(--warn)}.a{color:var(--acc)}
+.st.failed .ic{border-color:var(--bad);color:var(--bad)}
+</style></head><body>
+<header><div class="logo">The Vala's Studio</div>
+<span class="chip">Series <select id="sersel" style="padding:2px 6px;border:0;background:transparent;font-weight:600"></select></span><div class="sp"></div>
+<button class="pri" onclick="openNew()">New episode</button></header>
+<nav><a class="on" data-v="dash"><svg viewBox="0 0 24 24"><path d="M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z"/></svg>Eagle Eye</a><a data-v="trends"><svg viewBox="0 0 24 24"><path d="m3 17 6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg>Trends</a><a data-v="prod"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m10 9 5 3-5 3z"/></svg>Production</a><a data-v="series"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Series</a><a data-v="installed"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01"/></svg>Installed</a><a data-v="models"><svg viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="m3 7 9 5 9-5M12 12v10"/></svg>Models</a>
+<a onclick="toast('Characters: coming in the next build step')"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Characters</a><a onclick="toast('Library: coming in the next build step')"><svg viewBox="0 0 24 24"><path d="M4 4h4v16H4zM10 4h4v16h-4zM16 5l4 1-3 14-4-1z"/></svg>Library</a>
+<h6>Recent episodes</h6><div id="eplist"></div></nav>
+
+<section class="view on" id="dash" style="overflow:auto;padding:18px;align-content:start;gap:16px">
+<div class="card top"><div><h2>Eagle Eye</h2><small style="color:var(--mut)">Live overview of every episode and agent.</small></div></div>
+<div class="qa" id="kpis" style="padding:0;grid-template-columns:repeat(auto-fit,minmax(160px,1fr))"></div>
+<div class="card"><h3>Needs your attention</h3><div id="attn"></div></div>
+<div class="card"><h3>Agent health <span class="chip">QA pass rate · avg score · retries</span></h3><div id="agents"></div></div>
+<div class="card"><h3>All episodes</h3><div id="alleps"></div></div></section>
+<main class="view" id="prod" style="display:none"><div class="empty" id="empty"><h2>Engine is ready</h2><p>Nothing is running. Click <b>New episode</b> to start a video.</p><br>
+<p style="font-size:12px">Note: agents are placeholders until AI models are installed, so outputs are sample data.</p></div></main>
+
+<section class="view" id="series" style="overflow:auto;padding:18px;display:none;align-content:start;gap:16px">
+<div class="card top"><div><h2>Series</h2><small style="color:var(--mut)">Each series is a show with its own characters, language, style and length.</small></div><div class="sp"></div><button class="pri" onclick="editSeries()">New Series</button></div>
+<div id="serlist" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px"></div></section>
+<div class="modal" id="serm"><div class="card" style="width:min(760px,94vw);max-height:90vh;overflow:auto"><h2 id="sertitle">New Series</h2>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+<label>Name<br><input id="s_name" style="width:100%" placeholder="e.g. School Masti"></label>
+<label>Language<br><select id="s_language" style="width:100%"><option>Hindi</option><option>English</option><option>Hinglish</option><option>Gujarati</option><option>Marathi</option><option>Tamil</option><option>Telugu</option><option>Bengali</option></select></label>
+<label>Length (seconds)<br><select id="s_length" style="width:100%"><option>30</option><option>60</option><option>90</option><option>180</option><option>300</option></select></label>
+<label>Style<br><input id="s_style" style="width:100%" placeholder="flat 2D cartoon, bright colours"></label>
+<label style="grid-column:1/3">Tone<br><input id="s_tone" style="width:100%" placeholder="clean family humour"></label>
+<label style="grid-column:1/3">Locations (comma separated)<br><input id="s_locations" style="width:100%"></label>
+<label style="grid-column:1/3">Topics (comma separated)<br><input id="s_topics" style="width:100%"></label></div>
+<h3 style="padding:0;border:0">Characters</h3><div id="s_chars"></div><button onclick="addChar()">Add character</button>
+<div style="display:flex;gap:8px;justify-content:flex-end"><button onclick="$('serm').classList.remove('on')">Cancel</button><button class="pri" onclick="saveSeries()">Save series</button></div></div></div>
+<section class="view" id="trends" style="overflow:auto;padding:18px;display:none;align-content:start;gap:16px">
+<div class="card top"><div><h2>Trends</h2><small style="color:var(--mut)">A content-strategist agent searches what is trending now and suggests rated stories for your series.</small></div></div>
+<div class="card" style="padding:14px 16px;display:grid;grid-template-columns:1.2fr 1fr .8fr .6fr;gap:12px;align-items:end">
+<label>Series<select id="tr_ser" style="width:100%;margin-top:4px"></select></label>
+<label>Region<select id="tr_reg" style="width:100%;margin-top:4px"><option>India</option><option>Global</option><option>USA</option><option>UK</option><option>UAE</option></select></label>
+<label>Language<select id="tr_lang" style="width:100%;margin-top:4px"><option value="">Series language</option><option>Hindi</option><option>English</option><option>Hinglish</option><option>Gujarati</option><option>Marathi</option><option>Tamil</option><option>Telugu</option><option>Bengali</option></select></label>
+<label>Ideas<select id="tr_n" style="width:100%;margin-top:4px"><option>4</option><option selected>6</option><option>8</option><option>10</option></select></label>
+<label style="grid-column:1/3">Focus (optional)<input id="tr_focus" style="width:100%;margin-top:4px" placeholder="e.g. Diwali, cricket world cup, school exams, monsoon…"></label>
+<div style="display:flex;gap:14px;align-items:center;color:var(--mut);font-size:12px"><label><input type="checkbox" class="trp" value="Instagram Reels" checked> Instagram</label><label><input type="checkbox" class="trp" value="YouTube Shorts" checked> YouTube</label><label><input type="checkbox" class="trp" value="Facebook Reels" checked> Facebook</label></div>
+<button class="pri" id="tr_go" onclick="findTrends()">Find trends</button></div>
+<div id="tr_out"></div>
+<div class="card"><h3>Previous searches</h3><div id="tr_hist"><div style="padding:14px 16px;color:var(--mut)">None yet.</div></div></div></section>
+<section class="view" id="installed" style="overflow:auto;padding:18px;display:none;align-content:start;gap:16px">
+<div class="card top"><div><h2>Installed</h2><small style="color:var(--mut)">Tools and models inside the Studio container.</small></div><div class="sp"></div><span class="chip" id="invc"></span></div>
+<div class="card"><h3>Installed tools & models</h3><div id="inv"></div></div></section>
+<section class="view" id="models" style="overflow:auto;padding:18px;display:none;align-content:start;gap:16px">
+<div class="card" style="padding:12px 14px;display:flex;gap:10px;flex-wrap:wrap">
+<input id="mq" placeholder="Search open-source models (Hugging Face 2M+, Ollama, Civitai)…" style="flex:1;min-width:240px" onkeydown="if(event.key=='Enter')search()">
+<select id="mk"><option>All</option><option>LLM</option><option>Image</option><option>Voice</option><option>Speech-to-text</option><option>Vision</option><option>Video</option><option>Music</option></select>
+<select id="msrc"><option>All</option><option>Hugging Face</option><option>Ollama</option><option>Civitai</option></select><select id="ms"><option value="trendingScore">Trending</option><option value="downloads">Most downloads</option><option value="lastModified">Newest</option></select>
+<label style="display:flex;align-items:center;gap:6px;color:var(--mut)"><input type="checkbox" id="mc"> Commercial OK only</label>
+<button class="pri" onclick="search()">Search</button></div>
+<div class="card"><h3>Recommended stack <span class="chip">chosen for Docker on a 16 GB Mac · monetised Hindi 2D channel</span></h3><div id="rec"></div></div>
+<div class="card"><h3>Downloaded (in Docker volume)</h3><div id="local"></div></div>
+<div class="card"><h3>Search results <span class="sp"></span><span class="chip" id="mcount"></span></h3><div id="mlist"></div></div></section>
+
+<div class="term" id="term"><div class="tabs"><span class="on" data-t="log">Engine logs</span><span data-t="sh">Shell (container)</span><div class="sp"></div><span onclick="tt()">✕</span></div>
+<div id="log"><span style="color:var(--mut)">Engine idle. Logs appear here when an episode runs. Use the <b>Shell (container)</b> tab for a terminal.</span><br></div><div id="xterm"></div></div>
+<div class="status"><span class="sb"><span class="dot"></span>Engine online · Docker</span><span class="sb">127.0.0.1:7860 · localhost only</span>
+<span class="sb" id="cchip" style="cursor:pointer" onclick="connectClaude()">Claude <b id="cstat">…</b></span>
+<span class="sb">RAM <b id="ram">–</b> <span class="sbar"><i id="rambar"></i></span></span><span class="sb">Disk free <b id="disk">–</b></span>
+<span class="sb">Model <b id="lmodel">none loaded</b></span><span class="sb">Queue <b>off</b></span><div class="sp"></div><span style="cursor:pointer;color:var(--txt)" onclick="openShell()">Terminal</span></div>
+
+<div class="modal" id="new"><div class="card"><h2>New episode</h2>
+<label>Series<br><select id="newser" style="width:100%"></select></label>
+<div class="tabs" style="background:none;border:0;padding:0"><span class="on" id="mAuto" onclick="mode('auto')">AI decides</span><span id="mStory" onclick="mode('story')">Tell your story to Claude</span></div>
+<div id="autoBox"><label>Idea (optional, leave empty and AI will suggest)<br><textarea id="idea" rows="3" style="width:100%" placeholder="e.g. Papa hides sweets during mummy's diet…"></textarea></label></div>
+<div id="storyBox" style="display:none;flex-direction:column;gap:8px"><div id="chat" style="max-height:260px;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:4px"></div>
+<div id="brief"></div><div style="display:flex;gap:8px"><textarea id="say" rows="2" style="flex:1" placeholder="Explain your story in Hindi, English or Hinglish…" onkeydown="if(event.key=='Enter'&&!event.shiftKey){event.preventDefault();tell()}"></textarea><button class="pri" onclick="tell()">Send </button></div></div>
+<div>Pause for my approval after:<br><label><input type="checkbox" class="g" value="Idea"> Idea</label> &nbsp;<label><input type="checkbox" class="g" value="Script" checked> Script</label> &nbsp;<label><input type="checkbox" class="g" value="Storyboard"> Storyboard</label> &nbsp;<label><input type="checkbox" class="g" value="Final QA" checked> Final video</label></div>
+<div style="display:flex;gap:8px;justify-content:flex-end"><button onclick="closeNew()">Cancel</button><button class="pri" id="startBtn" onclick="start()">Start</button></div></div></div>
+<div class="toast" id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.js"></script>
+<script>
+const T='__TOKEN__',$=id=>document.getElementById(id),E={};let cur=null;
+const api=(u,b)=>fetch(u+(u.includes('?')?'&':'?')+'t='+T,b?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}:{}).then(r=>r.json());
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('show');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('show'),2500)}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+document.querySelectorAll('nav a[data-v]').forEach(a=>a.onclick=()=>{document.querySelectorAll('nav a').forEach(x=>x.classList.remove('on'));a.classList.add('on');
+ document.querySelectorAll('.view').forEach(v=>{v.classList.remove('on');v.style.display='none'});const v=$(a.dataset.v);v.classList.add('on');v.style.display='grid';if(a.dataset.v=='dash')dash();if(a.dataset.v=='installed')inv();if(a.dataset.v=='trends')trInit();if(a.dataset.v=='series')loadSeries();if(a.dataset.v=='models'){loadLocal();if(!$('mlist').innerHTML)search()}});
+function openNew(){$("newser").value=$("sersel").value;$('new').classList.add('on')}function closeNew(){$('new').classList.remove('on')}
+async function start(){const g=[...document.querySelectorAll('.g:checked')].map(x=>x.value);const r=await api('/api/episodes',{brief:BRIEF,series:$('newser').value,idea:$('idea').value,gates:g});cur=r.id;closeNew();document.querySelector('nav a[data-v=prod]').click();$('idea').value='';$('term').classList.add('open');toast('Episode #'+r.id+' started')}
+const act=(a,b)=>api(`/api/episodes/${cur}/${a}`,b||{});
+function render(){const e=E[cur];if(!e)return;const o=e.outputs,st=e.state;
+ $('eplist').innerHTML=Object.values(E).reverse().map(x=>`<div class="ep" style="cursor:pointer" onclick="cur=${x.id};render()">#${String(x.id).padStart(2,'0')} ${esc(x.title||'…')} <span class="${x.status=='ready'?'ok':'w'}">${x.status}</span></div>`).join('');
+ const wait=e.status=='awaiting approval',paused=e.status=='paused',live=['running','paused','awaiting approval'].includes(e.status);
+ let h=`<div class="card top"><div><h2>#${e.id} · ${esc(e.title||'Generating idea…')}</h2><small style="color:var(--mut)">Started ${e.started} · Status <b class="${wait?'w':''}">${e.status}</b></small></div>
+ <div class="bar"><i style="width:${e.progress}%"></i></div><b>${e.progress}%</b>
+ ${wait?`<button class="pri" onclick="act('approve')">✓ Approve & continue</button>`:''}
+ ${live?`<button onclick="act('${paused?'resume':'pause'}')">${paused?'Resume':'Pause'}</button><button onclick="if(confirm('Cancel this episode?'))act('cancel')">Cancel</button>`:''}</div>
+ <div class="card" style="align-self:start"><h3>Pipeline <span class="sp"></span><span class="chip">Manager · Agent 0</span></h3>`+
+ e.stages.map((s,i)=>`<div class="stage ${s.status=='done'?'done':s.status=='running'?'run':s.status}"><div class="ic">${s.status=='done'?'✓':i+1}</div><div class="st">${s.name}<small>${s.retries?s.retries+' retries · ':''}${s.status}</small><div class="mini"><i style="width:${s.pct}%"></i></div></div>
+ <span>${s.score!=null?`<span class="sc">${s.score}</span>`:''} ${s.status=='done'&&live?`<button style="padding:2px 7px;font-size:11px" title="Redo from here" onclick="act('goto',{stage:${i}})"></button>`:''}</span></div>`).join('')+`</div><div class="right">`;
+ if(o.ideas)h+=`<div class="card"><h3>Idea</h3><div class="idea">${o.ideas.map((x,i)=>`<div class="opt ${i==o.picked?'on':''}" onclick="act('edit',{picked:${i}})"><h4>${esc(x.title)}</h4><p>${esc(x.premise)}</p></div>`).join('')}</div>${fixBox('Idea')}</div>`;
+ if(o.script){const tot=o.script.reduce((a,l)=>a+l[3],0).toFixed(1);h+=`<div class="card"><h3>Script <span class="chip">click a line to edit</span><span class="sp"></span><span class="chip"><b>${tot}s</b> / 30s</span></h3>
+ <div class="tools"><button onclick="act('goto',{stage:1})">Rewrite all</button><button onclick="toast('Needs the LLM model installed')">Funnier</button><button onclick="toast('Needs the LLM model installed')">Shorter</button></div>`+
+ o.script.map((l,i)=>`<div class="line"><span class="who ${l[0]}">${l[0]}</span><span contenteditable onblur="editLine(${i},this.innerText)">${esc(l[1])}</span><span class="emo">${l[2]}</span><span class="tm">${l[3]}s</span></div>`).join('')+fixBox('Script')+`</div>`}
+ if(o.shots)h+=`<div class="card"><h3>Storyboard</h3><div class="shots">${o.shots.map((s,i)=>`<div class="shot" style="background:linear-gradient(160deg,#2a2f45,#7c5cff55)"><b>Shot ${i+1}</b>${esc(s)}</div>`).join('')}</div>${fixBox('Storyboard')}</div>`;
+ h+=['Voice','Animation'].map(n=>`<div class="card"><h3>${n=='Voice'?'':''} ${n} <span class="chip">not built yet: your notes are saved for the agent</span></h3>${fixBox(n)}</div>`).join('');$('prod').innerHTML=h+'</div>'}
+function editLine(i,t){const s=E[cur].outputs.script;if(s[i][1]==t)return;s[i][1]=t;act('edit',{script:s})}
+const ws=new WebSocket(`ws://${location.host}/ws?t=${T}`);
+ws.onmessage=m=>{const d=JSON.parse(m.data);if(d.type=='state'){E[d.episode.id]=d.episode;if(cur==null)cur=d.episode.id;if(d.episode.id==cur&&!document.activeElement.isContentEditable&&document.activeElement.tagName!='TEXTAREA')render()}
+ else if(d.type=='log'){const l=$('log');l.innerHTML+=`<span class="${{ok:'ok',warn:'w',accent:'a'}[d.level]||''}">${esc(d.line)}</span><br>`;l.scrollTop=1e9}};
+ws.onclose=()=>toast('Lost connection to engine');
+async function sys(){try{const s=await api('/api/system');$('ram').textContent=s.ram_used+' / '+s.ram_total+' GB';const rp=Math.round(s.ram_used*100/s.ram_total);$('rambar').style.width=rp+'%';$('rambar').style.background=rp>85?'var(--bad)':rp>70?'var(--warn)':'var(--ok)';$('disk').textContent=s.disk_free+' GB'}catch(e){}}sys();setInterval(sys,5000);
+const fmt=n=>n>1e6?(n/1e6).toFixed(1)+'M':n>1e3?(n/1e3).toFixed(0)+'k':n;
+async function search(){$('mlist').innerHTML='<div style="padding:14px;color:var(--mut)">Searching… (checking real file sizes)</div>';
+ try{let d=await api(`/api/models/search?q=${encodeURIComponent($('mq').value)}&kind=${$('mk').value}&sort=${$('ms').value}&source=${encodeURIComponent($('msrc').value)}`),r=d.models;
+ if($('mc').checked)r=r.filter(m=>m.commercial);$('mcount').textContent=r.length+' shown';
+ const F={good:['ok','✓ Good'],slow:['w','Slow'],gpu:['','✕ Needs GPU'],'?':['','?']};
+ const G='grid-template-columns:1.8fr 1.9fr .7fr 1fr .9fr .8fr .8fr 100px';
+ $('mlist').innerHTML=d.errors.map(e=>`<div style="padding:10px 14px" class="w">${esc(e)}</div>`).join('')+`<div class="mrow h" style="${G}"><span>Model</span><span>Role in Studio</span><span>Source</span><span>Size</span><span>Licence</span><span>Downloads</span><span>Fits 16 GB</span><span></span></div>`+
+ r.map(m=>`<div class="mrow" style="${G}"><span><a href="${m.url}" target="_blank" style="color:var(--txt)">${esc(m.id)}</a><br>${m.gguf?'<span class=tag>GGUF</span>':''}${m.mlx?'<span class=tag>MLX</span>':''}${m.library?`<span class=tag>${esc(m.library)}</span>`:''}</span>
+ <span style="font-size:12px">${m.why?`<span class="tag" style="color:var(--txt)">${esc(m.why)}</span>`:''}${m.pick?`<span class="tag ${m.pick=='avoid'?'w':'ok'}">${{use:'Recommended',upgrade:'Upgrade option',avoid:'Not for us'}[m.pick]}</span>`:''}${m.note?`<br><small style="color:var(--mut)">${esc(m.note)}</small>`:m.desc?`<br><small style="color:var(--mut)">${esc(m.desc)}</small>`:''}</span><span class="tag">${m.source}</span><span><b>${m.size}</b><br><small style="color:var(--mut)">${m.params}</small></span>
+ <span class="${m.commercial?'ok':'w'}">${esc(m.license)}${m.commercial?'':' '}</span><span>${fmt(m.downloads)}<br><small style="color:var(--mut)">${fmt(m.likes)}</small></span>
+ <span class="${F[m.fits][0]}">${F[m.fits][1]}</span><button onclick="toast('Downloads are enabled in the next build step')">Download</button></div>`).join('')}
+ catch(e){$('mlist').innerHTML='<div style="padding:14px" class="w">Search failed (no internet or proxy blocking?)</div>'}}
+async function loadLocal(){const r=await api('/api/models/local');$('local').innerHTML=r.length?r.map(m=>`<div class="mrow"><b>${esc(m.id)}</b><span>${m.source}</span><span>${m.size_gb} GB</span></div>`).join(''):'<div style="padding:14px;color:var(--mut)">No models downloaded yet.</div>'}
+function tt(){$('term').classList.toggle('open');setTimeout(()=>{if(fit){fit.fit();tws&&tws.readyState==1&&tws.send('\x00resize:'+term.cols+'x'+term.rows);term.focus()}},300)}
+document.addEventListener('keydown',e=>{if(e.ctrlKey&&(e.key=='`'||e.code=='Backquote')){e.preventDefault();tt()}});
+function openShell(){$('term').classList.add('open');document.querySelector('.tabs span[data-t=sh]').click()}
+let term,tws,fit;document.querySelectorAll('.tabs span[data-t]').forEach(s=>s.onclick=()=>{document.querySelectorAll('.tabs span').forEach(x=>x.classList.remove('on'));s.classList.add('on');
+ const sh=s.dataset.t=='sh';$('log').style.display=sh?'none':'block';$('xterm').style.display=sh?'block':'none';
+ if(sh&&!term){term=new Terminal({fontFamily:'JetBrains Mono',fontSize:12,theme:{background:'#090b0f'}});fit=new FitAddon.FitAddon();term.loadAddon(fit);term.open($('xterm'));fit.fit();
+  tws=new WebSocket(`ws://${location.host}/term?t=${T}`);tws.binaryType='arraybuffer';tws.onmessage=m=>term.write(new Uint8Array(m.data));tws.onclose=()=>term.write('\r\n\x1b[31m[shell disconnected: reopen the tab]\x1b[0m\r\n');tws.onerror=()=>toast('Terminal connection failed');
+  tws.onopen=()=>tws.send('\x00resize:'+term.cols+'x'+term.rows);term.onData(d=>tws.send(d));window.onresize=()=>{fit.fit();tws.send('\x00resize:'+term.cols+'x'+term.rows)}}
+ if(sh)setTimeout(()=>{fit.fit();term.focus();tws.readyState==1&&tws.send('\x00resize:'+term.cols+'x'+term.rows)},80)});
+let SER=[],editing=null;
+async function loadSeries(){SER=await api('/api/series');const opts=SER.map(x=>`<option value="${x.id}">${esc(x.name)} · ${x.language} · ${x.length}s</option>`).join('');
+ const keep=$('sersel').value;$('sersel').innerHTML=opts;$('newser').innerHTML=opts;if(keep&&SER.some(x=>x.id==keep))$('sersel').value=keep;
+ $('serlist').innerHTML=SER.length?SER.map(x=>`<div class="card" style="padding:16px;display:flex;flex-direction:column;gap:8px"><h3 style="padding:0;border:0;font-size:16px">${esc(x.name)}</h3>
+ <div><span class="tag">${x.language}</span><span class="tag">${x.length}s</span><span class="tag">${esc(x.style||'')}</span></div>
+ <small style="color:var(--mut)">${esc(x.tone||'')}</small><div>${(x.characters||[]).map(c=>`<span class="tag" style="color:var(--txt)">${esc(c.name)} · ${esc(c.role)}</span>`).join('')}</div>
+ <div style="display:flex;gap:8px;margin-top:auto"><button onclick="editSeries('${x.id}')">Edit</button><button onclick="$('sersel').value='${x.id}';openNew()">New episode</button><div class="sp"></div>
+ <button style="color:var(--bad)" onclick="delSeries('${x.id}')">Delete</button></div></div>`).join(''):'<div class="empty">No series yet. Click New Series.</div>'}
+function charRow(c={}){return `<div class="crow" style="display:grid;grid-template-columns:1fr 1fr 1fr 2fr 34px;gap:6px;margin-bottom:6px">
+ <input placeholder="Name" value="${esc(c.name||'')}"><input placeholder="Role (e.g. teacher)" value="${esc(c.role||'')}">
+ <select>${['male-adult','female-adult','child','boy','girl','old-man','old-woman'].map(v=>`<option ${v==c.voice?'selected':''}>${v}</option>`).join('')}</select>
+ <input placeholder="Personality" value="${esc(c.personality||'')}"><button onclick="this.parentNode.remove()">✕</button></div>`}
+function addChar(){$('s_chars').insertAdjacentHTML('beforeend',charRow())}
+function editSeries(id){editing=id||null;const x=SER.find(s=>s.id==id)||{language:'Hindi',length:30};$('sertitle').textContent=id?'Edit series':'New Series';
+ ['name','language','length','style','tone','locations','topics'].forEach(k=>$('s_'+k).value=x[k]??'');
+ $('s_chars').innerHTML=(x.characters&&x.characters.length?x.characters:[{}]).map(charRow).join('');$('serm').classList.add('on')}
+async function saveSeries(){const b={id:editing};['name','language','style','tone','locations','topics'].forEach(k=>b[k]=$('s_'+k).value.trim());b.length=+$('s_length').value;
+ b.characters=[...document.querySelectorAll('.crow')].map(r=>{const i=r.querySelectorAll('input,select');return{name:i[0].value.trim(),role:i[1].value.trim(),voice:i[2].value,personality:i[3].value.trim()}}).filter(c=>c.name);
+ if(!b.name)return toast('Please enter a series name');if(!b.characters.length)return toast('Add at least one character');
+ await api('/api/series',b);$('serm').classList.remove('on');toast('Series saved');loadSeries()}
+async function delSeries(id){const x=SER.find(s=>s.id==id);if(!confirm(`Delete series "${x.name}"? Its episodes are kept.`))return;
+ await fetch(`/api/series/${id}?t=${T}`,{method:'DELETE'});toast('Series deleted');loadSeries()}
+loadSeries();
+const pc=(a,b)=>b?Math.round(a*100/b):0,meter=(v,c)=>`<div class="bar" style="height:6px"><i style="width:${v}%;background:${c||''}"></i></div>`;let SYS={};
+function goEp(id){cur=id;document.querySelector('nav a[data-v=prod]').click();render()}
+async function dash(){if(!$('dash').classList.contains('on'))return;if(!SYS.ram_total){try{SYS=await api('/api/system')}catch(e){}}const d=await api('/api/dashboard'),c=d.counts;
+ const k=[['Episodes',c.total,''],['Ready',c.ready,'ok'],['Running',c.running,'a'],['Waiting for you',c.waiting,'w'],['Series',d.series,''],['Models downloaded',d.models,'']];$('lmodel').textContent=d.models?'idle':'none installed';
+ $('kpis').innerHTML=k.map(x=>`<div class="q card"><small>${x[0]}</small><div class="${x[2]}">${x[1]}</div></div>`).join('');
+ const att=d.episodes.filter(e=>['awaiting approval','running','paused'].includes(e.status)||e.stages.some(s=>s.status=='failed'));
+ $('attn').innerHTML=att.length?att.map(e=>{const s=e.stages[e.stage]||{};return `<div class="stage" onclick="goEp(${e.id})"><div class="ic">${e.status=='awaiting approval'?'✋':e.status=='paused'?'':''}</div>
+ <div class="st">#${e.id} ${esc(e.title||'…')} <small>${e.status} · ${s.name||''} ${s.pct??''}%</small>${meter(e.progress)}</div><span class="${e.status=='awaiting approval'?'w':''}">${e.status=='awaiting approval'?'Approve →':'Open →'}</span></div>`}).join('')
+ :'<div style="padding:14px;color:var(--mut)">✓ All clear. Nothing needs you right now.</div>';
+
+ const st=Object.entries(d.stages);$('agents').innerHTML='<div class="mrow h" style="grid-template-columns:1.2fr 1fr 1fr 1fr 2fr"><span>Agent</span><span>Runs</span><span>Avg QA</span><span>Retries</span><span>Pass rate</span></div>'+
+ (st.length?st.map(([n,x])=>{const r=pc(x.runs-x.fails,x.runs);return `<div class="mrow" style="grid-template-columns:1.2fr 1fr 1fr 1fr 2fr"><b>${n}</b><span>${x.runs}</span><span>${x.avg??'–'}</span><span class="${x.retries?'w':''}">${x.retries}</span><span>${meter(r,r<80?'var(--warn)':'var(--ok)')}</span></div>`}).join('')
+ :'<div style="padding:14px;color:var(--mut)">No runs yet.</div>');
+ $('alleps').innerHTML=d.episodes.length?'<div class="mrow h" style="grid-template-columns:.5fr 2fr 1fr 1fr 2fr"><span>#</span><span>Title</span><span>Status</span><span>Started</span><span>Progress</span></div>'+d.episodes.map(e=>`<div class="mrow" style="grid-template-columns:.5fr 2fr 1fr 1fr 2fr;cursor:pointer" onclick="goEp(${e.id})"><span>${e.id}</span><b>${esc(e.title||'…')}</b><span class="${e.status=='ready'?'ok':e.status=='cancelled'?'':'w'}">${e.status}</span><span>${e.started}</span>${meter(e.progress)}</div>`).join('')
+ :'<div style="padding:14px;color:var(--mut)">No episodes yet. Click New Episode.</div>'}
+const _sys=sys;sys=async()=>{try{SYS=await api('/api/system')}catch(e){};await _sys()};dash();setInterval(dash,3000);
+let CL=false,BRIEF=null,MSG=[],LAST={};
+async function cstat(){try{CL=(await api('/api/claude/status')).connected}catch(e){}$('cstat').textContent=CL?'connected':'connect';$('cstat').className=CL?'ok':'w';$('cstat').style.color=CL?'var(--ok)':'var(--warn)'}
+cstat();setInterval(cstat,15000);
+function connectClaude(){if(CL)return toast('Claude is connected');openShell();toast('Log in once in this terminal; the login is saved in the Studio volume');
+ setTimeout(()=>tws&&tws.readyState==1&&tws.send('claude\r'),900)}
+function mode(m){const st=m=='story';$('mAuto').classList.toggle('on',!st);$('mStory').classList.toggle('on',st);$('autoBox').style.display=st?'none':'block';$('storyBox').style.display=st?'flex':'none';
+ $('startBtn').style.display=st?'none':'';if(st&&!CL)toast('Connect Claude first (top bar → Claude)')}
+const bubble=(who,t)=>`<div style="align-self:${who=='user'?'flex-end':'flex-start'};max-width:85%;background:${who=='user'?'#7c5cff33':'var(--panel2)'};padding:8px 12px;border-radius:10px;white-space:pre-wrap">${esc(t)}</div>`;
+async function tell(){const t=$('say').value.trim();if(!t)return;if(!CL)return connectClaude();MSG.push({role:'user',text:t});$('say').value='';
+ $('chat').innerHTML=MSG.map(m=>bubble(m.role,m.text)).join('')+bubble('claude','thinking…');$('chat').scrollTop=1e9;
+ try{const r=await api('/api/claude/story',{series:$('newser').value,messages:MSG});if(r.detail)throw r.detail;
+  let txt=r.reply||'';if(r.questions&&r.questions.length)txt+='\n• '+r.questions.join('\n• ');MSG.push({role:'claude',text:txt});
+  if(r.brief){BRIEF=r.brief;const tot=(r.brief.script||[]).reduce((a,l)=>a+(+l[3]||0),0).toFixed(1);
+   $('brief').innerHTML=`<div class="card" style="padding:12px;max-height:240px;overflow:auto"><b>${esc(r.brief.title)}</b> <span class="chip">${tot}s</span><p style="color:var(--mut);margin:6px 0">${esc(r.brief.premise)}</p>`+
+   (r.brief.script||[]).map(l=>`<div><b class="${l[0]}">${esc(l[0])}</b> <span class="emo">${esc(l[2])}</span> ${esc(l[1])}</div>`).join('')+
+   `<div style="display:flex;gap:8px;margin-top:10px"><span class="sp" style="color:var(--mut);font-size:12px">Not right? Keep explaining below.</span><button class="pri" onclick="start()">✓ Use this story & start</button></div></div>`}}
+ catch(e){MSG.push({role:'claude',text:''+(e.message||e)})}
+ $('chat').innerHTML=MSG.map(m=>bubble(m.role,m.text)).join('');$('chat').scrollTop=1e9}
+const _closeNew=closeNew;closeNew=()=>{_closeNew();BRIEF=null;MSG=[];$('chat').innerHTML='';$('brief').innerHTML='';mode('auto')};
+function fixBox(stage){const e=E[cur],pend=e.pending&&e.pending[stage],l=LAST[cur+stage],notes=(e.outputs.instructions||{})[stage]||[];
+ return `<div style="padding:12px 14px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px">`+
+ (notes.length?`<small style="color:var(--mut)">Saved notes: ${notes.map(esc).join(' · ')}</small>`:'')+
+ (l?`<div style="background:var(--panel2);padding:8px 12px;border-radius:8px">${esc(l.reply||'')}${l.question?'<br><b class=w>❓ '+esc(l.question)+'</b>':''}</div>`:'')+
+ (pend?`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b class="w">Claude changed this stage.</b>
+   ${l&&l.preference?`<label style="font-size:12px"><input type="checkbox" id="pref${stage}" checked> Remember for future episodes: "${esc(l.preference)}"</label>`:''}<span class="sp"></span>
+   <button onclick="decide('${stage}',false)">Undo</button><button class="pri" onclick="decide('${stage}',true)">✓ Keep & continue</button></div>`:'')+
+ `<div style="display:flex;gap:8px"><textarea id="fx${stage}" rows="2" style="flex:1" placeholder="Not what you wanted? Explain it in your words…"></textarea><button class="pri" onclick="fix('${stage}')">Fix </button></div></div>`}
+async function fix(stage){const t=$('fx'+stage).value.trim();if(!t)return;if(!CL)return connectClaude();toast('Claude is working on '+stage+'…');
+ try{const r=await api(`/api/episodes/${cur}/fix`,{stage,text:t});if(r.detail)throw r.detail;LAST[cur+stage]=r}catch(e){LAST[cur+stage]={reply:''+(e.message||e)}}render()}
+async function decide(stage,keep){const l=LAST[cur+stage]||{},p=$('pref'+stage);await api(`/api/episodes/${cur}/fixdecide`,{stage,keep,preference:keep&&p&&p.checked?l.preference:null});
+ delete LAST[cur+stage];toast(keep?'Kept; re-running later stages':'Undone')}
+
+async function loadRec(){const r=await api('/api/models/recommended'),P={use:['ok','Use'],upgrade:['a','Upgrade'],avoid:['w','Avoid']},F={good:['ok','Good'],slow:['w','Slow'],gpu:['','Needs GPU']};
+ const G='grid-template-columns:1.6fr 70px 1.1fr 2.6fr .8fr .7fr';let h='',last='';
+ h+=`<div class="mrow h" style="${G}"><span>Model</span><span>Verdict</span><span>Licence</span><span>Why creators use it · our suggestion</span><span>Size</span><span>16 GB fit</span></div>`;
+ for(const m of r){if(m.stage!=last){h+=`<div style="padding:12px 16px 6px;font-size:11px;font-weight:600;color:var(--dim);text-transform:uppercase;letter-spacing:.05em;border-bottom:1px solid var(--line)">${esc(m.stage)}</div>`;last=m.stage}
+  const url=m.id.includes('/')?`https://huggingface.co/${m.id}`:null;
+  h+=`<div class="mrow" style="${G}${m.pick=='avoid'?';opacity:.6':''}">${url?`<a href="${url}" target="_blank">${esc(m.id)}</a>`:`<b>${esc(m.id)}</b>`}<span class="sc ${m.pick=='use'?'':'w'}" style="justify-self:start${m.pick=='upgrade'?';background:var(--acc-soft);color:var(--acc)':''}">${P[m.pick][1]}</span>
+  <span class="${/non-commercial|NC/.test(m.license)?'w':m.license.includes('check')?'w':''}" style="font-size:12px">${esc(m.license)}</span>
+  <span style="font-size:12px">${esc(m.why)}<br><span style="color:var(--mut)">→ ${esc(m.for_us)}</span></span><span>${esc(m.size)}</span><span class="${F[m.fit][0]}">${F[m.fit][1]}</span></div>`}
+ $('rec').innerHTML=h}
+const _vw=document.querySelector('nav a[data-v=models]').onclick;document.querySelector('nav a[data-v=models]').addEventListener('click',()=>{if(!$('rec').innerHTML)loadRec()});
+const hv=location.hash.slice(1);if(hv){const n=document.querySelector(`nav a[data-v=${hv}]`);n&&n.click()}
+async function inv(){try{const d=await api('/api/inventory'),G='grid-template-columns:1.2fr .9fr .9fr 2.4fr';
+ const n=d.tools.filter(x=>x.version).length;$('invc').textContent=`${n} tools · ${d.models.length} models`;
+ $('inv').innerHTML=`<div class="mrow h" style="${G}"><span>Name</span><span>Version / size</span><span>Status</span><span>Used for</span></div>`+
+ d.tools.map(x=>`<div class="mrow" style="${G}"><b>${esc(x.name)}</b><span style="color:var(--mut)">${esc(x.version||'–')}</span><span class="${x.version?'ok':''}" style="${x.version?'':'color:var(--dim)'}">${x.version?'Installed':'Not installed'}</span><span style="color:var(--mut)">${esc(x.use)}</span></div>`).join('')+
+ `<div style="padding:10px 16px 6px;font-size:11px;font-weight:600;color:var(--dim);text-transform:uppercase;letter-spacing:.05em;border-top:1px solid var(--line)">Models</div>`+
+ (d.models.length?d.models.map(m=>`<div class="mrow" style="${G}"><b>${esc(m.id)}</b><span style="color:var(--mut)">${esc(m.size_gb)} GB</span><span class="ok">Installed</span><span style="color:var(--mut)">${esc(m.source)}</span></div>`).join('')
+ :'<div style="padding:10px 16px 14px;color:var(--mut)">No models installed yet. Add them from the Models page (step 2).</div>')}catch(e){}}
+inv();setInterval(inv,30000);
+let TR=null;
+async function trInit(){if(!SER.length)await loadSeries();$('tr_ser').innerHTML='<option value="">No series (general)</option>'+SER.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');$('tr_ser').value=$('sersel').value||'';trHist()}
+const pbar=(v)=>`<div style="display:flex;align-items:center;gap:8px"><div class="bar" style="height:5px"><i style="width:${v}%;background:${v>=70?'var(--ok)':v>=45?'var(--warn)':'var(--bad)'}"></i></div><span style="font-variant-numeric:tabular-nums;width:34px;text-align:right">${v}%</span></div>`;
+const score=(v)=>`<span style="font-size:20px;font-weight:600;color:${v>=8?'var(--ok)':v>=6?'var(--warn)':'var(--bad)'}">${v}</span><span style="color:var(--dim)">/10</span>`;
+function trRender(r,target){const G='grid-template-columns:2.2fr .7fr .7fr 1.6fr 130px';
+ $(target).innerHTML=`<div class="card"><h3>Suggestions <span class="chip">${esc(r.created||'')} · ${esc(r.region||'')}</span></h3>
+ ${r.summary?`<div style="padding:12px 16px;color:var(--mut);border-bottom:1px solid var(--line)">${esc(r.summary)}</div>`:''}
+ <div class="mrow h" style="${G}"><span>Trend & story</span><span>Content</span><span>Story</span><span>Chance to beat typical views</span><span></span></div>`+
+ (r.ideas||[]).map((x,i)=>`<div class="mrow" style="${G};align-items:start">
+  <div><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b style="font-size:13.5px">${esc(x.title)}</b><span class="tag">${esc(x.format||'')}</span><span class="tag ${x.momentum=='rising'?'ok':x.momentum=='fading'?'w':''}">${esc(x.momentum||'')}</span></div>
+  <div style="color:var(--mut);margin-top:3px">Trend: ${esc(x.trend)} · ${esc(x.why_trending||'')}</div>
+  <div style="margin-top:6px"><b style="font-weight:500">Hook:</b> ${esc(x.hook||'')}</div><div style="color:var(--mut);margin-top:2px">${esc(x.story||'')}</div>
+  <div style="margin-top:6px;font-size:12px;color:var(--mut)">${esc(x.score_reason||'')}${x.risks?` · Risk: ${esc(x.risks)}`:''}</div>
+  <div style="margin-top:6px">${(x.hashtags||[]).map(h=>`<span class="tag">${esc(h)}</span>`).join('')}${x.best_time?`<span class="tag">Post: ${esc(x.best_time)}</span>`:''}</div>
+  ${(x.evidence||[]).length?`<div style="margin-top:4px;font-size:11.5px">${x.evidence.slice(0,3).map(e=>`<a href="${esc(e.url)}" target="_blank" style="color:var(--acc);margin-right:10px">${esc((e.title||e.url).slice(0,60))}</a>`).join('')}</div>`:''}</div>
+  <div>${score(x.content_score)}</div><div>${score(x.story_score)}</div>
+  <div style="display:grid;gap:6px;font-size:12px"><div>Instagram ${pbar(x.probability?.instagram??0)}</div><div>YouTube ${pbar(x.probability?.youtube??0)}</div><div>Facebook ${pbar(x.probability?.facebook??0)}</div></div>
+  <button class="pri" onclick="useTrend(${i})">Create episode</button></div>`).join('')+
+ `<div style="padding:10px 16px;font-size:11.5px;color:var(--dim)">Scores and chances are the strategist's estimates from current web trends, not platform analytics.</div></div>`}
+async function findTrends(){if(!CL)return connectClaude();const b=$('tr_go');b.disabled=true;b.textContent='Searching…';
+ $('tr_out').innerHTML='<div class="card" style="padding:18px 16px;color:var(--mut)">The strategist is searching trends on the web and rating ideas. This usually takes 1–4 minutes…</div>';
+ try{const r=await api('/api/trends',{series:$('tr_ser').value,region:$('tr_reg').value,language:$('tr_lang').value,count:+$('tr_n').value,focus:$('tr_focus').value,platforms:[...document.querySelectorAll('.trp:checked')].map(x=>x.value)});
+  if(r.detail)throw r.detail;TR=r;trRender(r,'tr_out');trHist()}catch(e){$('tr_out').innerHTML=`<div class="card" style="padding:16px" class="w">Failed: ${esc(e.message||e)}</div>`}
+ b.disabled=false;b.textContent='Find trends'}
+async function trHist(){const h=await api('/api/trends');if(!h.length)return;
+ $('tr_hist').innerHTML=h.map((r,i)=>`<div class="mrow" style="grid-template-columns:1fr 1fr 2fr 90px;cursor:pointer" onclick="TR=TRH[${i}];trRender(TR,'tr_out')"><span>${esc(r.created)}</span><span style="color:var(--mut)">${esc(r.series||'General')} · ${esc(r.region||'')}</span><span style="color:var(--mut)">${(r.ideas||[]).length} ideas · best ${Math.max(0,...(r.ideas||[]).map(x=>x.story_score||0))}/10</span><span class="a">Open</span></div>`).join('');window.TRH=h}
+function useTrend(i){const x=TR.ideas[i];if($('tr_ser').value)$('sersel').value=$('tr_ser').value;openNew();mode('story');
+ $('say').value=`Make an episode from this trending idea.\nTitle: ${x.title}\nTrend: ${x.trend}\nHook: ${x.hook}\nStory: ${x.story}`;toast('Idea loaded. Press Send to let Claude write it')}
+</script></body></html>

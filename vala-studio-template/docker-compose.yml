@@ -1,0 +1,15 @@
+name: vala-studio
+services:
+  studio:
+    build: .
+    image: vala-studio:latest
+    ports: ["127.0.0.1:7860:7860"]   # localhost only
+    environment: [STUDIO_TOKEN, CLAUDE_CODE_OAUTH_TOKEN, "OLLAMA_URL=http://ollama:11434"]
+    depends_on: [ollama]
+    volumes: [studio-data:/data]
+  ollama:
+    image: ollama/ollama:0.40.19        # official image, pinned
+    volumes: [ollama-data:/root/.ollama]
+    environment: ["OLLAMA_MAX_LOADED_MODELS=1", "OLLAMA_KEEP_ALIVE=5m"]   # one model at a time (low-RAM safe)
+    # no ports published: only the Studio container can reach it
+volumes: {studio-data: {}, ollama-data: {}}
